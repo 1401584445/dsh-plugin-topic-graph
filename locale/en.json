@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Topic Graph",
+    "description": "Turns local session questions and final answers into a session–topic graph. Open Topic Graph in the sidebar to update manually, inspect shared topics and related sessions, and jump back toward the original answer. The model runs only after an update is clicked, and the index stays on this machine."
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: topic-graph
+      name: '@local/dsh-plugin-topic-graph'

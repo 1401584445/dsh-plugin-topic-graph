@@ -1,0 +1,58 @@
+{
+  "name": "@local/dsh-plugin-topic-graph",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Manual topic graph and related-session map for local DSH sessions.",
+  "license": "MIT",
+  "author": "northrain",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1401584445/dsh-plugin-topic-graph.git"
+  },
+  "homepage": "https://github.com/1401584445/dsh-plugin-topic-graph#readme",
+  "bugs": {
+    "url": "https://github.com/1401584445/dsh-plugin-topic-graph/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "src",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md"
+  ],
+  "engines": { "dsh": "^0.4.0-rc.1" },
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test",
+    "check": "node scripts/check-manifest.mjs && node --test"
+  },
+  "icon": "icon.svg",
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
