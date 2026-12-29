@@ -3194,7 +3194,9 @@ test('plugin wires the RPC channel, deletion event, store path, model selection,
     resolveStorePath({}, 'C:\\Users\\demo'),
     join('C:\\Users\\demo', '.dsh', 'topic-graph', 'index.json'),
   )
-  assert.deepEqual(pluginInject, ['connection', 'sessionQuery'])
+  // HostConnectionService resolves webServer from the context that registers
+  // an RPC channel, so the plugin must inject it to activate after the carrier.
+  assert.deepEqual(pluginInject, ['connection', 'webServer', 'sessionQuery'])
 
   function makePluginContext(llmService, getSelection) {
     const state = { handlers: new Map(), events: [], disposers: [], warns: [] }

@@ -4,7 +4,10 @@ import { CHANNEL } from '../shared/contract.js'
 import { createRpcHandler, TopicGraphService } from './service.js'
 import { JsonGraphStore } from './store.js'
 
-export const inject = ['connection', 'sessionQuery']
+// connection.rpc.handle() resolves the carrier from the context that
+// registers the channel. Wait for webServer so the channel can mount its route
+// instead of activating while the context cannot see the HTTP carrier.
+export const inject = ['connection', 'webServer', 'sessionQuery']
 
 /**
  * Resolve the topic-graph index file path.
