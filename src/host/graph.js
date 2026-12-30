@@ -1,5 +1,7 @@
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
+import { readUsage } from '../shared/usage.js'
+
 const compareStrings = (a, b) => {
   const left = String(a ?? '')
   const right = String(b ?? '')
@@ -214,6 +216,7 @@ function buildGraphSession(metadata, record, stale, knownTopicIds) {
     ...metadata,
     status: deriveStatus(record),
     stale,
+    usage: readUsage(record?.lastUsage),
     qa,
     skipped,
     topicIds: sortIds(topicSet),
@@ -376,6 +379,7 @@ export function buildGraphSnapshot({
       excluded: isExcludedId(id),
       status: deriveStatus(record),
       stale: staleSet.has(id),
+      usage: readUsage(record?.lastUsage),
       hasGraphData: graphIds.has(id),
       qaCount: Array.isArray(record?.qa) ? record.qa.length : 0,
     }

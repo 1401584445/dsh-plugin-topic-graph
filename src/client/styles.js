@@ -959,6 +959,26 @@ export const graphStyles = `
   white-space: nowrap;
 }
 
+.tg-page .tg-job-usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tg-page .tg-job-usage-label {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 600;
+}
+
+.tg-page .tg-job-usage-detail {
+  color: var(--dsw-alias-label-secondary);
+}
+
 .tg-page .tg-job-phase {
   margin-inline-start: auto;
   color: var(--dsw-alias-label-secondary);
@@ -1716,6 +1736,14 @@ export const graphStyles = `
   min-width: 0;
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
+}
+
+.tg-page .tg-usage-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .tg-page .tg-section {

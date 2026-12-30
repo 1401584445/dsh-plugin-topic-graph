@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { messageForError } from './locales.js'
+import { formatTokenCount, readUsage } from '../shared/usage.js'
 
 const STATUS_VALUES = ['success', 'partial', 'failed', 'empty', 'not-generated']
 const KIND_VALUES = ['ordinary', 'subagent', 'side', 'rewind']
@@ -408,6 +409,7 @@ function SessionDetails({
 
   const statusSafe = statusKey(meta.status)
   const updated = formatDateTime(meta.updatedAt, activeLocale)
+  const sessionUsage = readUsage(meta.usage)
   const isExcluded = meta.excluded === true
   const qaList = graphSession ? asArray(graphSession.qa) : []
   const skippedList = graphSession ? asArray(graphSession.skipped) : []
@@ -445,6 +447,25 @@ function SessionDetails({
           <dd>{kindText(meta.kind, t)}</dd>
           <dt>{t('label.updated')}</dt>
           <dd>{updated || '—'}</dd>
+          <dt>{t('label.lastUsage')}</dt>
+          <dd>
+            {sessionUsage && sessionUsage.reported > 0 ? (
+              <>
+                <span>{formatTokenCount(sessionUsage.totalTokens)}</span>
+                <span className="tg-usage-detail">
+                  {t('job.usage', {
+                    total: formatTokenCount(sessionUsage.totalTokens),
+                    input: formatTokenCount(sessionUsage.inputTokens),
+                    cacheRead: formatTokenCount(sessionUsage.cacheReadTokens),
+                    cacheWrite: formatTokenCount(sessionUsage.cacheWriteTokens),
+                    output: formatTokenCount(sessionUsage.outputTokens),
+                  })}
+                </span>
+              </>
+            ) : (
+              t('label.lastUsageNoData')
+            )}
+          </dd>
         </dl>
         <div className="tg-inspector-actions">
           <button

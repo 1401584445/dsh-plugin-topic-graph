@@ -11,6 +11,7 @@ import {
   extractWithModel,
   parseExtractionResponse,
 } from '../src/host/extractor.js'
+import { createEmptyUsage, addUsageSample, noteUsageCall } from '../src/shared/usage.js'
 import {
   TOPIC_DESCRIPTION_MAX as TOPICS_DESCRIPTION_MAX,
   TOPIC_NAME_MAX as TOPICS_NAME_MAX,
@@ -456,6 +457,77 @@ test('extractWithModel turns an aborted signal into cancellation even after a st
     },
   )
   assert.equal(called, false)
+})
+
+test('extractWithModel reports model calls and usage even when the reply fails later', async () => {
+  const usage = createEmptyUsage()
+  const valid = {
+    inputTokens: 120,
+    outputTokens: 45,
+    cacheReadTokens: 30,
+    cacheWriteTokens: 5,
+  }
+  const llm = {
+    async *stream() {
+      yield { type: 'text-delta', text: reply({ summary: '可用', topics: [{ name: 'Docker' }] }) }
+      yield { type: 'usage', usage: valid }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+  const result = await extractWithModel({
+    llm,
+    getModel: () => ({ provider: 'p', model: 'm' }),
+    question: '问',
+    answer: '答',
+    onCall: () => noteUsageCall(usage),
+    onUsage: sample => addUsageSample(usage, sample),
+  })
+  assert.equal(result.summary, '可用')
+  assert.deepEqual(result.usage, {
+    inputTokens: 120,
+    outputTokens: 45,
+    cacheReadTokens: 30,
+    cacheWriteTokens: 5,
+    totalTokens: 200,
+  })
+  assert.deepEqual(usage, {
+    calls: 1,
+    reported: 1,
+    inputTokens: 120,
+    cacheReadTokens: 30,
+    cacheWriteTokens: 5,
+    outputTokens: 45,
+    totalTokens: 200,
+  })
+
+  // A usage chunk before a malformed finish still reports the billed tokens.
+  const failedUsage = createEmptyUsage()
+  const badLlm = {
+    async *stream() {
+      yield { type: 'usage', usage: { inputTokens: 80, outputTokens: 0 } }
+      yield { type: 'finish', reason: { kind: 'error' } }
+    },
+  }
+  await assert.rejects(
+    extractWithModel({
+      llm: badLlm,
+      getModel: () => ({ provider: 'p', model: 'm' }),
+      question: '问',
+      answer: '答',
+      onCall: () => noteUsageCall(failedUsage),
+      onUsage: sample => addUsageSample(failedUsage, sample),
+    }),
+    /未正常完成/,
+  )
+  assert.deepEqual(failedUsage, {
+    calls: 1,
+    reported: 1,
+    inputTokens: 80,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 0,
+    totalTokens: 80,
+  })
 })
 
 test('extractWithModel reports unusable llm services without echoing the conversation', async () => {

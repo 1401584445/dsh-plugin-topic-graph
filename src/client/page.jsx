@@ -13,6 +13,7 @@ import { GraphCanvas } from './graph.jsx'
 import { Inspector } from './inspector.jsx'
 import { BatchUpdateDialog } from './dialogs.jsx'
 import { graphStyles } from './styles.js'
+import { formatTokenCount, readUsage } from '../shared/usage.js'
 
 const QA_SEPARATOR = '::'
 const SEARCH_DEBOUNCE_MS = 300
@@ -1381,6 +1382,7 @@ export function TopicGraphPage({ transport, focusBus, navigator, locale }) {
   const noticeTone = notice ? (notice.kind === 'error' ? 'error' : notice.kind === 'warn' ? 'warn' : 'info') : 'info'
 
   const jobErrors = job ? asArray(job.errors) : EMPTY_ARRAY
+  const jobUsage = job && job.mode === 'model' ? readUsage(job.usage) : null
   const jobTotal = job ? Math.max(0, Math.floor(finiteNumberOr(job.total, 0))) : 0
   const jobCompleted = job
     ? Math.min(jobTotal, Math.max(0, Math.floor(finiteNumberOr(job.completed, 0))))
@@ -1850,6 +1852,29 @@ export function TopicGraphPage({ transport, focusBus, navigator, locale }) {
               >
                 <div className="tg-progress-bar" style={{ width: jobPercent + '%' }} />
               </div>
+              {jobUsage ? (
+                <div className="tg-job-usage" role="status" aria-label={t('label.lastUsage')}>
+                  <span className="tg-job-usage-label">{t('label.lastUsage')}:</span>
+                  {jobUsage.reported > 0 ? (
+                    <>
+                      <span className="tg-job-usage-total">
+                        {formatTokenCount(jobUsage.totalTokens)}
+                      </span>
+                      <span className="tg-job-usage-detail">
+                        {t('job.usage', {
+                          total: formatTokenCount(jobUsage.totalTokens),
+                          input: formatTokenCount(jobUsage.inputTokens),
+                          cacheRead: formatTokenCount(jobUsage.cacheReadTokens),
+                          cacheWrite: formatTokenCount(jobUsage.cacheWriteTokens),
+                          output: formatTokenCount(jobUsage.outputTokens),
+                        })}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="tg-job-usage-detail">{t('job.usageNoData')}</span>
+                  )}
+                </div>
+              ) : null}
               {jobActive ? (
                 <div className="tg-job-meta">
                   {jobCurrentTitle !== '' ? (

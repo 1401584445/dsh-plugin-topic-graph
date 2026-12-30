@@ -16,6 +16,7 @@ import {
   inject as pluginInject,
   resolveStorePath,
 } from '../src/host/plugin.js'
+import { createEmptyUsage, addUsageSample, noteUsageCall } from '../src/shared/usage.js'
 
 const OWNER = { principal: { kind: 'owner' } }
 const DEFAULT_MODEL = { provider: 'fake-provider', model: 'fake-model' }
@@ -588,6 +589,7 @@ test('updateSessions indexes sessions, shares a topic edge, and persists only sa
     'indexedAt',
     'kind',
     'lastAttempt',
+    'lastUsage',
     'qa',
     'sessionId',
     'skipped',
@@ -823,6 +825,15 @@ test('model failures preserve the old index, record a safe failed state, and rec
     qa: [],
     skipped: [],
     explicitEdges: [],
+    lastUsage: {
+      calls: 1,
+      reported: 0,
+      inputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+      totalTokens: 0,
+    },
     lastAttempt: { status: 'failed', at: h.clock.value, error: '模型响应失败' },
   })
   const afterNewFailureJob = (await h.service.jobStatus()).job
@@ -3954,4 +3965,118 @@ test('ignore, restore, and exclusion mutations re-check liveness and fail safely
   } finally {
     service.listLiveIds = originalListLiveIds
   }
+})
+
+test('updateSessions accumulates model usage in the job and persists last per-session usage', async t => {
+  const backend = new FakeSessionQuery()
+  const s1 = makeSession({
+    id: 'u1',
+    turns: [
+      { turn: 1, question: 'Q1', answer: 'A1' },
+      { turn: 2, question: 'Q2', answer: 'A2' },
+    ],
+  })
+  const s2 = makeSession({ id: 'u2', turns: [{ turn: 1, question: 'Q3', answer: 'A3' }] })
+  backend.addSession(s1, { title: 'Usage One' })
+  backend.addSession(s2, { title: 'Usage Two' })
+
+  const samples = [
+    { inputTokens: 100, outputTokens: 20, cacheReadTokens: 10, cacheWriteTokens: 5 },
+    { inputTokens: 200, outputTokens: 40, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    { inputTokens: 50, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  ]
+  const llm = {
+    async *stream() {
+      const sample = samples.shift()
+      yield { type: 'text-delta', text: JSON.stringify(DEFAULT_REPLY) }
+      yield { type: 'usage', usage: sample }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    },
+  }
+  const h = await makeHarness(t, { backend, llm })
+  const service = h.service
+
+  const accepted = await service.updateSessions({ sessionIds: ['u1', 'u2'], mode: 'model' })
+  assert.deepEqual(accepted.job.usage, createEmptyUsage())
+  await service.waitForIdle()
+  const finalJob = (await service.jobStatus()).job
+  assert.equal(finalJob.status, 'done')
+  assert.equal(finalJob.succeeded, 2)
+  assert.deepEqual(finalJob.usage, {
+    calls: 3,
+    reported: 3,
+    inputTokens: 350,
+    cacheReadTokens: 10,
+    cacheWriteTokens: 5,
+    outputTokens: 70,
+    totalTokens: 435,
+  })
+
+  const stored = await h.readStore()
+  assert.deepEqual(stored.sessions.u1.lastUsage, {
+    calls: 2,
+    reported: 2,
+    inputTokens: 300,
+    cacheReadTokens: 10,
+    cacheWriteTokens: 5,
+    outputTokens: 60,
+    totalTokens: 375,
+  })
+  assert.deepEqual(stored.sessions.u2.lastUsage, {
+    calls: 1,
+    reported: 1,
+    inputTokens: 50,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 10,
+    totalTokens: 60,
+  })
+
+  const snapshot = await service.snapshot()
+  assert.deepEqual(snapshot.job, finalJob)
+  const u1 = snapshot.sessions.find(row => row.id === 'u1')
+  assert.deepEqual(u1.usage, stored.sessions.u1.lastUsage)
+  const graphU1 = snapshot.graph.sessions.find(row => row.id === 'u1')
+  assert.deepEqual(graphU1.usage, stored.sessions.u1.lastUsage)
+
+  // Keyword mode does not make model calls and records no usage.
+  const keywordJob = await service.updateSessions({ sessionIds: ['u1'], mode: 'keywords' })
+  await service.waitForIdle()
+  assert.deepEqual((await service.jobStatus()).job.usage, createEmptyUsage())
+  assert.equal(keywordJob.job.mode, 'keywords')
+})
+
+test('a failed model call still records its reported usage on the session and job', async t => {
+  const backend = new FakeSessionQuery()
+  backend.addSession(
+    makeSession({ id: 'f1', turns: [{ turn: 1, question: 'Q', answer: 'A' }] }),
+    { title: 'Failed Usage' },
+  )
+  const llm = {
+    async *stream() {
+      yield { type: 'usage', usage: { inputTokens: 90, outputTokens: 0 } }
+      yield { type: 'finish', reason: { kind: 'error' } }
+    },
+  }
+  const h = await makeHarness(t, { backend, llm })
+  await h.service.updateSessions({ sessionIds: ['f1'], mode: 'model' })
+  await h.service.waitForIdle()
+
+  const job = (await h.service.jobStatus()).job
+  assert.equal(job.failed, 1)
+  assert.deepEqual(job.usage, {
+    calls: 1,
+    reported: 1,
+    inputTokens: 90,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    outputTokens: 0,
+    totalTokens: 90,
+  })
+  const stored = (await h.readStore()).sessions.f1
+  assert.equal(stored.lastAttempt.status, 'failed')
+  assert.deepEqual(stored.lastUsage, job.usage)
+  const snapshot = await h.service.snapshot()
+  assert.deepEqual(snapshot.sessions.find(row => row.id === 'f1').usage, job.usage)
+  assert.equal(snapshot.graph.sessions.some(row => row.id === 'f1'), false)
 })

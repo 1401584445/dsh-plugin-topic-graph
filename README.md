@@ -12,7 +12,7 @@ Turns Q&A from local DeepSeek Harness (DSH) sessions into a browsable session re
 - **Three kinds of relations**: shared topics (derived from topics), explicit relations (subagent, side chat, rewind, fork, reference, and similar links recorded in sessions), and manual links (added by you, with an optional label and note).
 - **Q&A summaries and originals**: the index stores a summary for each Q&A turn; the original question and answer are read from the local session on demand.
 - **Manual and batch updates**: update one session with "Update with model", or choose several sessions under "Batch update…".
-- **Job control**: pause, resume, or cancel an update job; see progress, success/failure counts, and error details.
+- **Job control**: pause, resume, or cancel an update job; see progress, success/failure counts, and error details. When the model reports usage, the job shows total tokens (input, cache read, cache write, output), and each session detail shows its last update usage. Some free proxies omit usage; in that case the UI says the model or proxy did not report it.
 - **Search and filters**: search sessions, Q&A, and topics; filter by session, workspace, archive state, session type, time range, and relation type. Picking a single session switches to the topic network so that session's question/topic associations are easier to inspect.
 - **Topic maintenance**: rename topics, merge topics (cannot be undone), and ignore or restore shared-topic relations.
 - **Session and data maintenance**: exclude or include sessions, remove one session's graph data, or clear all data. None of these delete the original sessions.

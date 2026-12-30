@@ -110,6 +110,8 @@ const REQUIRED_KEYS = [
   'job.pauseRequested',
   'job.cancelRequested',
   'job.errors',
+  'job.usage',
+  'job.usageNoData',
   'job.dismiss',
   'job.status.running',
   'job.status.paused',
@@ -141,6 +143,8 @@ const REQUIRED_KEYS = [
   'label.workspace',
   'label.kind',
   'label.updated',
+  'label.lastUsage',
+  'label.lastUsageNoData',
   'label.created',
   'label.status',
   'label.topics',
@@ -223,7 +227,17 @@ const REQUIRED_KEYS = [
   'skip.unknown',
 ]
 
-const KNOWN_PLACEHOLDERS = new Set(['completed', 'total', 'succeeded', 'failed', 'count'])
+const KNOWN_PLACEHOLDERS = new Set([
+  'completed',
+  'total',
+  'succeeded',
+  'failed',
+  'count',
+  'input',
+  'cacheRead',
+  'cacheWrite',
+  'output',
+])
 const KNOWN_ERROR_CODES = [
   ['forbidden', 'error.forbidden'],
   ['not-found', 'error.notFound'],
@@ -279,6 +293,7 @@ test('placeholder-bearing strings use only the approved vocabulary in both langu
     ['job.succeeded', ['succeeded']],
     ['job.failed', ['failed']],
     ['batch.selected', ['count']],
+    ['job.usage', ['total', 'input', 'cacheRead', 'cacheWrite', 'output']],
   ]) {
     assert.deepEqual(placeholdersOf(zh[key]).sort(), [...names].sort(), `zh.${key}`)
     assert.deepEqual(placeholdersOf(en[key]).sort(), [...names].sort(), `en.${key}`)

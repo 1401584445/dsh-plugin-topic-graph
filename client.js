@@ -430,6 +430,8 @@ var zh = {
   "job.pauseRequested": "正在暂停…",
   "job.cancelRequested": "正在取消…",
   "job.errors": "错误详情",
+  "job.usage": "本次 Token：{total}（输入 {input}，缓存读取 {cacheRead}，缓存写入 {cacheWrite}，输出 {output}）",
+  "job.usageNoData": "本次 Token：当前模型或代理未提供用量",
   "job.dismiss": "关闭任务状态",
   "job.status.running": "运行中",
   "job.status.paused": "已暂停",
@@ -461,6 +463,8 @@ var zh = {
   "label.workspace": "工作区",
   "label.kind": "类型",
   "label.updated": "更新时间",
+  "label.lastUsage": "上次模型更新 Token",
+  "label.lastUsageNoData": "当前模型或代理未提供用量",
   "label.created": "创建时间",
   "label.status": "状态",
   "label.topics": "主题",
@@ -650,6 +654,8 @@ var en = {
   "job.pauseRequested": "Pausing…",
   "job.cancelRequested": "Cancelling…",
   "job.errors": "Error details",
+  "job.usage": "Tokens: {total} (input {input}, cache read {cacheRead}, cache write {cacheWrite}, output {output})",
+  "job.usageNoData": "Tokens: not reported by this model or proxy",
   "job.dismiss": "Dismiss job status",
   "job.status.running": "Running",
   "job.status.paused": "Paused",
@@ -681,6 +687,8 @@ var en = {
   "label.workspace": "Workspace",
   "label.kind": "Type",
   "label.updated": "Updated",
+  "label.lastUsage": "Last model update tokens",
+  "label.lastUsageNoData": "Not reported by this model or proxy",
   "label.created": "Created",
   "label.status": "Status",
   "label.topics": "Topics",
@@ -2230,6 +2238,43 @@ function GraphCanvas({ nodes, edges, selection, onSelect, t, emptyText }) {
 
 // src/client/inspector.jsx
 var import_react2 = __toESM(require("react"), 1);
+
+// src/shared/usage.js
+function isCount(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function normalizeUsage(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const inputTokens = raw.inputTokens;
+  const outputTokens = raw.outputTokens;
+  if (!isCount(inputTokens) || !isCount(outputTokens)) return null;
+  const cacheReadTokens = raw.cacheReadTokens === void 0 || raw.cacheReadTokens === null ? 0 : raw.cacheReadTokens;
+  const cacheWriteTokens = raw.cacheWriteTokens === void 0 || raw.cacheWriteTokens === null ? 0 : raw.cacheWriteTokens;
+  if (!isCount(cacheReadTokens) || !isCount(cacheWriteTokens)) return null;
+  const totalTokens = inputTokens + cacheReadTokens + cacheWriteTokens + outputTokens;
+  if (!Number.isSafeInteger(totalTokens)) return null;
+  return { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, totalTokens };
+}
+function readUsage(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const buckets = normalizeUsage(raw);
+  if (!buckets) return null;
+  const reported = raw.reported === void 0 || raw.reported === null ? buckets.totalTokens > 0 ? 1 : 0 : raw.reported;
+  const calls = raw.calls === void 0 || raw.calls === null ? reported : raw.calls;
+  if (!isCount(calls) || !isCount(reported) || reported > calls) return null;
+  return { calls, reported, ...buckets };
+}
+function formatTokenCount(value) {
+  if (!isCount(value)) return "";
+  const digits = String(value);
+  const groups = [];
+  for (let end = digits.length; end > 0; end -= 3) {
+    groups.unshift(digits.slice(Math.max(0, end - 3), end));
+  }
+  return groups.join(",");
+}
+
+// src/client/inspector.jsx
 var STATUS_VALUES = ["success", "partial", "failed", "empty", "not-generated"];
 var KIND_VALUES = ["ordinary", "subagent", "side", "rewind"];
 var EXPLICIT_KINDS = ["subagent", "side", "rewind", "fork", "reference"];
@@ -2574,12 +2619,19 @@ function SessionDetails({
   }
   const statusSafe = statusKey(meta.status);
   const updated = formatDateTime(meta.updatedAt, activeLocale);
+  const sessionUsage = readUsage(meta.usage);
   const isExcluded = meta.excluded === true;
   const qaList = graphSession ? asArray4(graphSession.qa) : [];
   const skippedList = graphSession ? asArray4(graphSession.skipped) : [];
   const sessionTopicIds = graphSession ? asArray4(graphSession.topicIds) : [];
   const hasStoredData = !!graphSession || meta.hasGraphData === true || typeof meta.status === "string" && meta.status !== "not-generated";
-  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "tg-details tg-session-details" }, /* @__PURE__ */ import_react2.default.createElement("header", { className: "tg-inspector-head" }, /* @__PURE__ */ import_react2.default.createElement("p", { className: "tg-inspector-kind" }, t("inspector.sessionTitle")), /* @__PURE__ */ import_react2.default.createElement("h2", { className: "tg-inspector-title" }, displaySessionTitle(meta, t)), /* @__PURE__ */ import_react2.default.createElement("div", { className: "tg-badges" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-status tg-status-" + statusSafe }, t("status." + statusSafe)), meta.stale === true ? /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-stale" }, t("badge.stale")) : null, isExcluded ? /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-excluded" }, t("badge.excluded")) : null, meta.archived === true ? /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-archived" }, t("badge.archived")) : null), /* @__PURE__ */ import_react2.default.createElement("dl", { className: "tg-meta" }, /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.workspace")), /* @__PURE__ */ import_react2.default.createElement("dd", null, hasText(meta.workspaceName) ? meta.workspaceName : t("filter.noWorkspace")), /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.kind")), /* @__PURE__ */ import_react2.default.createElement("dd", null, kindText(meta.kind, t)), /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.updated")), /* @__PURE__ */ import_react2.default.createElement("dd", null, updated || "—")), /* @__PURE__ */ import_react2.default.createElement("div", { className: "tg-inspector-actions" }, /* @__PURE__ */ import_react2.default.createElement(
+  return /* @__PURE__ */ import_react2.default.createElement("div", { className: "tg-details tg-session-details" }, /* @__PURE__ */ import_react2.default.createElement("header", { className: "tg-inspector-head" }, /* @__PURE__ */ import_react2.default.createElement("p", { className: "tg-inspector-kind" }, t("inspector.sessionTitle")), /* @__PURE__ */ import_react2.default.createElement("h2", { className: "tg-inspector-title" }, displaySessionTitle(meta, t)), /* @__PURE__ */ import_react2.default.createElement("div", { className: "tg-badges" }, /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-status tg-status-" + statusSafe }, t("status." + statusSafe)), meta.stale === true ? /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-stale" }, t("badge.stale")) : null, isExcluded ? /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-excluded" }, t("badge.excluded")) : null, meta.archived === true ? /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-badge tg-badge-archived" }, t("badge.archived")) : null), /* @__PURE__ */ import_react2.default.createElement("dl", { className: "tg-meta" }, /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.workspace")), /* @__PURE__ */ import_react2.default.createElement("dd", null, hasText(meta.workspaceName) ? meta.workspaceName : t("filter.noWorkspace")), /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.kind")), /* @__PURE__ */ import_react2.default.createElement("dd", null, kindText(meta.kind, t)), /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.updated")), /* @__PURE__ */ import_react2.default.createElement("dd", null, updated || "—"), /* @__PURE__ */ import_react2.default.createElement("dt", null, t("label.lastUsage")), /* @__PURE__ */ import_react2.default.createElement("dd", null, sessionUsage && sessionUsage.reported > 0 ? /* @__PURE__ */ import_react2.default.createElement(import_react2.default.Fragment, null, /* @__PURE__ */ import_react2.default.createElement("span", null, formatTokenCount(sessionUsage.totalTokens)), /* @__PURE__ */ import_react2.default.createElement("span", { className: "tg-usage-detail" }, t("job.usage", {
+    total: formatTokenCount(sessionUsage.totalTokens),
+    input: formatTokenCount(sessionUsage.inputTokens),
+    cacheRead: formatTokenCount(sessionUsage.cacheReadTokens),
+    cacheWrite: formatTokenCount(sessionUsage.cacheWriteTokens),
+    output: formatTokenCount(sessionUsage.outputTokens)
+  }))) : t("label.lastUsageNoData"))), /* @__PURE__ */ import_react2.default.createElement("div", { className: "tg-inspector-actions" }, /* @__PURE__ */ import_react2.default.createElement(
     "button",
     {
       type: "button",
@@ -4467,6 +4519,26 @@ var graphStyles = `
   white-space: nowrap;
 }
 
+.tg-page .tg-job-usage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tg-page .tg-job-usage-label {
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 600;
+}
+
+.tg-page .tg-job-usage-detail {
+  color: var(--dsw-alias-label-secondary);
+}
+
 .tg-page .tg-job-phase {
   margin-inline-start: auto;
   color: var(--dsw-alias-label-secondary);
@@ -5224,6 +5296,14 @@ var graphStyles = `
   min-width: 0;
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
+}
+
+.tg-page .tg-usage-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .tg-page .tg-section {
@@ -7381,6 +7461,7 @@ function TopicGraphPage({ transport, focusBus, navigator, locale }) {
   const noticeRole = notice && notice.kind === "error" ? "alert" : "status";
   const noticeTone = notice ? notice.kind === "error" ? "error" : notice.kind === "warn" ? "warn" : "info" : "info";
   const jobErrors = job ? asArray5(job.errors) : EMPTY_ARRAY;
+  const jobUsage = job && job.mode === "model" ? readUsage(job.usage) : null;
   const jobTotal = job ? Math.max(0, Math.floor(finiteNumberOr2(job.total, 0))) : 0;
   const jobCompleted = job ? Math.min(jobTotal, Math.max(0, Math.floor(finiteNumberOr2(job.completed, 0)))) : 0;
   const jobPercent = jobTotal > 0 ? Math.max(0, Math.min(100, Math.round(jobCompleted / jobTotal * 100))) : 0;
@@ -7658,7 +7739,13 @@ function TopicGraphPage({ transport, focusBus, navigator, locale }) {
       "aria-valuenow": jobPercent
     },
     /* @__PURE__ */ import_react4.default.createElement("div", { className: "tg-progress-bar", style: { width: jobPercent + "%" } })
-  ), jobActive ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "tg-job-meta" }, jobCurrentTitle !== "" ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-current" }, t("label.session"), ": ", jobCurrentTitle) : null, jobPendingText !== "" ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-pending", role: "status" }, jobPendingText) : null, /* @__PURE__ */ import_react4.default.createElement("div", { className: "tg-job-actions" }, canPause ? /* @__PURE__ */ import_react4.default.createElement(
+  ), jobUsage ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "tg-job-usage", role: "status", "aria-label": t("label.lastUsage") }, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-usage-label" }, t("label.lastUsage"), ":"), jobUsage.reported > 0 ? /* @__PURE__ */ import_react4.default.createElement(import_react4.default.Fragment, null, /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-usage-total" }, formatTokenCount(jobUsage.totalTokens)), /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-usage-detail" }, t("job.usage", {
+    total: formatTokenCount(jobUsage.totalTokens),
+    input: formatTokenCount(jobUsage.inputTokens),
+    cacheRead: formatTokenCount(jobUsage.cacheReadTokens),
+    cacheWrite: formatTokenCount(jobUsage.cacheWriteTokens),
+    output: formatTokenCount(jobUsage.outputTokens)
+  }))) : /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-usage-detail" }, t("job.usageNoData"))) : null, jobActive ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "tg-job-meta" }, jobCurrentTitle !== "" ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-current" }, t("label.session"), ": ", jobCurrentTitle) : null, jobPendingText !== "" ? /* @__PURE__ */ import_react4.default.createElement("span", { className: "tg-job-pending", role: "status" }, jobPendingText) : null, /* @__PURE__ */ import_react4.default.createElement("div", { className: "tg-job-actions" }, canPause ? /* @__PURE__ */ import_react4.default.createElement(
     "button",
     {
       type: "button",

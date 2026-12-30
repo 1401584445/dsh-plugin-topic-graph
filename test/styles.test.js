@@ -556,6 +556,10 @@ test('selected, neighbor, dimmed, and status hooks are styled', () => {
     '.tg-page .tg-qa-card',
     '.tg-page .tg-batch-row-selected',
     '.tg-page .tg-radio',
+    '.tg-page .tg-job-usage',
+    '.tg-page .tg-job-usage-label',
+    '.tg-page .tg-job-usage-detail',
+    '.tg-page .tg-usage-detail',
   ]) {
     assert.ok(ruleFor(selector), 'missing style rule for ' + selector)
   }

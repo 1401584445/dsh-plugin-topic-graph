@@ -9,6 +9,12 @@ import { buildGraphSnapshot, pruneMissingSessions } from './graph.js'
 import { extractExplicitRelations, parseSessionQAs } from './session-reader.js'
 import { createEmptyData } from './store.js'
 import {
+  addUsageSample,
+  createEmptyUsage,
+  noteUsageCall,
+  snapshotUsage,
+} from '../shared/usage.js'
+import {
   mergeTopics as mergeTopicsInStore,
   renameTopic as renameTopicInStore,
   resolveTopic,
@@ -494,6 +500,8 @@ export class TopicGraphService {
       currentSessionId: job.currentSessionId ?? null,
       currentSessionTitle: job.currentSessionTitle ?? '',
       phase: job.phase,
+      // Provider-reported usage accumulated across this update job.
+      usage: snapshotUsage(job.usage),
       errors: Array.isArray(job.errors)
         ? job.errors.map(error => ({ sessionId: error.sessionId, message: error.message }))
         : [],
@@ -533,6 +541,7 @@ export class TopicGraphService {
       status: 'running',
       pauseRequested: false,
       cancelRequested: false,
+      usage: createEmptyUsage(),
       controller,
       pauseWaiters: new Set(),
       done,
@@ -614,10 +623,12 @@ export class TopicGraphService {
         job.phase = 'reading'
         let outcome = 'success'
         let failureMessage = ''
+        const sessionUsage = createEmptyUsage()
         try {
           await this.updateOneSession(sessionId, job.mode, {
             job,
             signal: job.controller.signal,
+            usage: sessionUsage,
           })
         } catch (error) {
           if (job.cancelRequested || job.controller.signal.aborted || error?.name === 'AbortError') {
@@ -640,7 +651,7 @@ export class TopicGraphService {
           job.errors.push({ sessionId, message: failureMessage })
           if (outcome === 'failed') {
             try {
-              await this.recordFailure(sessionId, failureMessage)
+              await this.recordFailure(sessionId, failureMessage, sessionUsage)
             } catch (error) {
               try {
                 this.warn(
@@ -802,7 +813,16 @@ export class TopicGraphService {
   // -------------------------------------------------------------------------
 
   async updateOneSession(sessionId, mode, options = {}) {
-    const { job = null, signal = null } = options ?? {}
+    const { job = null, signal = null, usage = null } = options ?? {}
+    const sessionUsage = usage ?? createEmptyUsage()
+    const usageTargets = [sessionUsage]
+    if (job && job.usage && job.usage !== sessionUsage) usageTargets.push(job.usage)
+    const noteModelCall = () => {
+      for (const target of usageTargets) noteUsageCall(target)
+    }
+    const observeUsage = sample => {
+      for (const target of usageTargets) addUsageSample(target, sample)
+    }
     if (mode !== 'model' && mode !== 'keywords') {
       throw new RpcError('input/invalid', '不支持的抽取方式')
     }
@@ -962,6 +982,8 @@ export class TopicGraphService {
             answer: aText,
             existingTopics,
             signal,
+            onUsage: observeUsage,
+            onCall: noteModelCall,
           })
         } else {
           extracted = extractKeywords({ question: qText, answer: aText, existingTopics })
@@ -1058,16 +1080,23 @@ export class TopicGraphService {
         sourceLastSeq: parsed.sourceLastSeq,
         indexedAt: nowMs,
         extractorMode: mode,
+        lastUsage: snapshotUsage(sessionUsage),
         lastAttempt: { status: 'success', at: nowMs },
       }
     })
   }
 
-  async recordFailure(sessionId, message) {
+  async recordFailure(sessionId, message, usage = null) {
     const text = truncateText(
       String(message ?? '').trim() || SAFE_JOB_ERROR_MESSAGE,
       JOB_ERROR_MESSAGE_MAX,
     )
+    // A failed update can still have consumed tokens (for example a malformed
+    // reply or a provider error after usage was reported). Record the exact
+    // usage observed for this attempt; when none is supplied by a direct
+    // caller, leave any previously recorded usage intact.
+    const lastUsage =
+      usage && typeof usage === 'object' && usage !== null ? snapshotUsage(usage) : null
     await this.mutate(async draft => {
       const lastAttempt = { status: 'failed', at: this.now(), error: text }
       const sessions = isPlainObject(draft.sessions) ? draft.sessions : null
@@ -1078,6 +1107,7 @@ export class TopicGraphService {
         typeof sessions[sessionId] === 'object'
       ) {
         sessions[sessionId].lastAttempt = lastAttempt
+        if (lastUsage !== null) sessions[sessionId].lastUsage = lastUsage
         return
       }
       if (
@@ -1102,6 +1132,7 @@ export class TopicGraphService {
         qa: [],
         skipped: [],
         explicitEdges: [],
+        ...(lastUsage !== null ? { lastUsage } : {}),
         lastAttempt,
       }
     })

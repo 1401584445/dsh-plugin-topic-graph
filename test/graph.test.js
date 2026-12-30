@@ -599,12 +599,12 @@ test('buildGraphSnapshot builds sessions, topics, and all edge kinds from the sh
 
   // Top-level catalog augmentation preserves catalog order and flags.
   assert.deepEqual(snapshot.sessions, [
-    { ...catalog[0], status: 'success', stale: false, hasGraphData: true, qaCount: 2 },
-    { ...catalog[1], status: 'success', stale: true, hasGraphData: true, qaCount: 1 },
-    { ...catalog[2], status: 'not-generated', stale: false, hasGraphData: true, qaCount: 0 },
-    { ...catalog[3], excluded: true, status: 'success', stale: true, hasGraphData: false, qaCount: 1 },
-    { ...catalog[4], status: 'empty', stale: false, hasGraphData: false, qaCount: 0 },
-    { ...catalog[5], status: 'success', stale: false, hasGraphData: true, qaCount: 1 },
+    { ...catalog[0], status: 'success', stale: false, usage: null, hasGraphData: true, qaCount: 2 },
+    { ...catalog[1], status: 'success', stale: true, usage: null, hasGraphData: true, qaCount: 1 },
+    { ...catalog[2], status: 'not-generated', stale: false, usage: null, hasGraphData: true, qaCount: 0 },
+    { ...catalog[3], excluded: true, status: 'success', stale: true, usage: null, hasGraphData: false, qaCount: 1 },
+    { ...catalog[4], status: 'empty', stale: false, usage: null, hasGraphData: false, qaCount: 0 },
+    { ...catalog[5], status: 'success', stale: false, usage: null, hasGraphData: true, qaCount: 1 },
   ])
 
   // Graph sessions: s1, s2, s3 (seeded by a manual edge, and also an explicit
@@ -1228,6 +1228,7 @@ test('buildGraphSnapshot fills string and timestamp fallbacks for sparse catalog
       excluded: false,
       status: 'success',
       stale: false,
+      usage: null,
       hasGraphData: true,
       qaCount: 1,
     },

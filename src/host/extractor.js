@@ -1,4 +1,5 @@
 import { MAX_TOPICS_PER_QA } from '../shared/contract.js'
+import { normalizeUsage } from '../shared/usage.js'
 import {
   TOPIC_DESCRIPTION_MAX,
   TOPIC_NAME_MAX,
@@ -139,6 +140,8 @@ export async function extractWithModel({
   answer = '',
   existingTopics = [],
   signal,
+  onUsage,
+  onCall,
 } = {}) {
   if (signal?.aborted) throw abortError()
 
@@ -157,6 +160,15 @@ export async function extractWithModel({
   }
 
   const { system, user } = buildExtractionMessages({ question, answer, existingTopics })
+
+  // Report each real model attempt before dispatch so failures still count.
+  if (typeof onCall === 'function') {
+    try {
+      onCall()
+    } catch {
+      // Accounting must never prevent a model request.
+    }
+  }
 
   let stream
   try {
@@ -180,6 +192,7 @@ export async function extractWithModel({
   }
 
   let text = ''
+  let usage = null
   let finish
   try {
     for await (const chunk of stream) {
@@ -187,12 +200,26 @@ export async function extractWithModel({
       if (!chunk || typeof chunk !== 'object') continue
       if (chunk.type === 'text-delta') {
         if (typeof chunk.text === 'string') text += chunk.text
+      } else if (chunk.type === 'usage') {
+        // The last valid usage sample on the stream describes this call.
+        const sample = normalizeUsage(chunk.usage)
+        if (sample) usage = sample
       } else if (chunk.type === 'finish') {
         finish = chunk
       }
     }
   } catch (error) {
     throw streamFailure(error, signal)
+  }
+
+  // Provider-reported usage is consumed even when the reply later fails
+  // validation or ends abnormally; tokens were spent before that point.
+  if (usage && typeof onUsage === 'function') {
+    try {
+      onUsage(usage)
+    } catch {
+      // Accounting must never turn a successful extraction into a failure.
+    }
   }
 
   if (signal?.aborted) throw abortError()
@@ -205,7 +232,8 @@ export async function extractWithModel({
     throw new Error(`模型未正常完成：${label}`)
   }
   if (!text.trim()) throw new Error('模型返回了空内容')
-  return parseExtractionResponse(text)
+  const parsed = parseExtractionResponse(text)
+  return usage ? { ...parsed, usage } : parsed
 }
 
 export function extractKeywords({ question = '', answer = '', existingTopics = [] } = {}) {
